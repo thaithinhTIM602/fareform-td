@@ -1,0 +1,57 @@
+name: Publish Fareform
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '27 12 * * *'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore the last published observation tables
+        if: github.event_name != 'push'
+        uses: actions/cache/restore@v4
+        with:
+          path: .fare-cache
+          key: fares-${{ github.sha }}-${{ github.run_id }}
+          restore-keys: fares-${{ github.sha }}-
+      - name: Refresh published observations
+        if: github.event_name != 'push'
+        shell: bash
+        run: |
+          if [[ -f .fare-cache/cash.json && -f .fare-cache/awards.json ]]; then
+            cp .fare-cache/cash.json .fare-cache/awards.json docs/data/
+          fi
+          python3 scripts/refresh_cash.py
+          if ! python3 scripts/refresh_awards.py; then
+            echo 'Award sources unavailable. Keeping their last dated observations.'
+          fi
+          mkdir -p .fare-cache
+          cp docs/data/cash.json docs/data/awards.json .fare-cache/
+      - name: Check calculator and datasets
+        run: node scripts/check.cjs
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - name: Publish
+        id: deployment
+        uses: actions/deploy-pages@v5
+      - name: Cache published observations
+        if: github.event_name != 'push'
+        uses: actions/cache/save@v4
+        with:
+          path: .fare-cache
+          key: fares-${{ github.sha }}-${{ github.run_id }}
