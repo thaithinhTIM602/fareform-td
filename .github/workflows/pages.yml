@@ -7,17 +7,15 @@ on:
     - cron: '27 12 * * *'
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
   group: github-pages
   cancel-in-progress: false
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: read
     steps:
       - uses: actions/checkout@v4
       - name: Restore the last published observation tables
@@ -46,12 +44,22 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: docs
-      - name: Publish
-        id: deployment
-        uses: actions/deploy-pages@v5
       - name: Cache published observations
         if: github.event_name != 'push'
         uses: actions/cache/save@v4
         with:
           path: .fare-cache
           key: fares-${{ github.sha }}-${{ github.run_id }}
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy the validated site
+        id: deployment
+        uses: actions/deploy-pages@v5
